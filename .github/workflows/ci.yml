@@ -16,8 +16,22 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
 
+  # The tests run on a real bench with the Payments app, MariaDB and Redis, once for each Frappe version that the app
+  # supports. The password below belongs to a throwaway service container of this job and protects nothing.
   test:
-    runs-on: ubuntu-latest
+    name: test (Frappe ${{ matrix.frappe }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - frappe: "15"
+            python: "3.11"
+            node: "20"
+          - frappe: "16"
+            python: "3.14"
+            node: "24"
     services:
       mariadb:
         image: mariadb:10.6
@@ -40,16 +54,19 @@ jobs:
           path: wayforpay
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ matrix.python }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: ${{ matrix.node }}
+      - name: MariaDB settings Frappe needs
+        run: |
+          mysql --ssl-mode=DISABLED --host 127.0.0.1 -uroot -proot -e "SET GLOBAL character_set_server = 'utf8mb4'; SET GLOBAL collation_server = 'utf8mb4_unicode_ci';"
       - name: Install bench
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libmariadb-dev
           pip install frappe-bench
-          bench init --skip-redis-config-generation --skip-assets --frappe-branch version-15 --python "$(which python)" ~/frappe-bench
+          bench init --skip-redis-config-generation --skip-assets --frappe-branch version-${{ matrix.frappe }} --python "$(which python)" ~/frappe-bench
       - name: Create the site and install the apps
         working-directory: /home/runner/frappe-bench
         run: |
@@ -57,9 +74,9 @@ jobs:
           bench set-config -g redis_cache redis://127.0.0.1:6379/0
           bench set-config -g redis_queue redis://127.0.0.1:6379/1
           bench set-config -g redis_socketio redis://127.0.0.1:6379/2
-          bench get-app --skip-assets --branch version-15 https://github.com/frappe/payments
+          bench get-app --skip-assets --branch version-${{ matrix.frappe }} https://github.com/frappe/payments
           bench get-app --skip-assets "$GITHUB_WORKSPACE/wayforpay"
-          bench new-site "$SITE" --mariadb-root-password root --admin-password admin --no-mariadb-socket
+          bench new-site "$SITE" --db-root-username root --db-root-password root --admin-password admin --no-mariadb-socket --mariadb-user-host-login-scope='%'
           bench --site "$SITE" set-config allow_tests true
           bench --site "$SITE" install-app payments wayforpay
       - name: Run the tests

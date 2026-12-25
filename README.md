@@ -23,8 +23,9 @@ Webshop) can be paid through it like through Stripe.
 
 Test merchant of WayForPay (public, from their documentation): account `test_merch_n1`, domain `www.market.ua`.
 
-Developed in the Docker dev bench of `tasmail/erpnext-infra`; the unit tests need a Frappe site
-(`bench --site dev.localhost run-tests --app wayforpay`), CI checks the style (`ruff`).
+Works on Frappe 15 and 16 (one code line). Developed in the Docker dev bench of `tasmail/erpnext-infra`; the unit
+tests need a Frappe site (`bench --site dev.localhost run-tests --app wayforpay`). CI checks the style (`ruff`) and
+runs the tests on a bench of each version.
 
 ## A payment for a cancelled Payment Request
 
